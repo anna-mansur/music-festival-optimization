@@ -106,10 +106,7 @@ $$
 The objective is to maximize total artist popularity while minimizing scheduling conflicts between artists with overlapping audiences.
 
 $$
-\max Z =
-\sum_{i \in I}\sum_{s \in S}\sum_{t \in T} P_i x_{ist}
--
-\lambda \sum_{(i,j)\in P}\sum_{t \in T} O_{ij}z_{ijt}
+\max Z = \sum_{i \in I}\sum_{s \in S}\sum_{t \in T} P_i x_{ist} - \lambda \sum_{(i,j)\in P}\sum_{t \in T} O_{ij}z_{ijt}
 $$
 
 The first term maximizes the total popularity of the selected artists. Artists with higher popularity scores contribute more to the objective.
