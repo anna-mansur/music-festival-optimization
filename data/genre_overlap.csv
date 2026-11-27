@@ -1,1 +1,16 @@
 Genre1,Genre2,OverlapVal
+Rap,Rap,1.00
+Rap,R&B,0.75
+Rap,Electronic,0.50
+Rap,Alternative,0.40
+Rap,Pop,0.50
+R&B,R&B,1.00
+R&B,Electronic,0.60
+R&B,Alternative,0.70
+R&B,Pop,0.65
+Electronic,Electronic,1.00
+Electronic,Alternative,0.60
+Electronic,Pop,0.40
+Alternative,Alternative,1.00
+Alternative,Pop,0.70
+Pop,Pop,1.00
