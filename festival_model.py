@@ -3,7 +3,7 @@ import gurobipy as gp
 from gurobipy import GRB
 from data_generation import generate_data
 
-BUDGET = 100.0 #Budget in millions of dollars
+BUDGET = 50.0 #Budget in millions of dollars
 LAMBDA = 25.0 #Weight for audience overlap penalties
 
 def read_csv(filename):
@@ -26,21 +26,35 @@ def main():
         for s in S
     }
 
-    assignments = [(i,s,t) for i in I for s in S for t in T]
+    valid_stages = {
+        i: [
+            s for s in S
+            if artists[i]["ExpectedAttendance"] <= stage_capacity[s]
+        ]
+        for i in I
+    }
 
-    pairs = list(overlap.keys())
+    assignments = [(i,s,t) for i in I for s in valid_stages[i] for t in T]
+
+    pairs = [
+        (i, j) for (i, j) in overlap
+        if overlap[i, j] >= 0.60
+    ]
 
     model = gp.Model("Music_Festival")
 
+    
     x = model.addVars(assignments, vtype=GRB.BINARY, name="x")
     y = model.addVars(I, vtype=GRB.BINARY, name="y")
-    z = model.addVars(pairs, T, vtype=GRB.BINARY, name="z")
+    # z = model.addVars(pairs, T, vtype=GRB.BINARY, name="z")
+    z = model.addVars(pairs, T, vtype=GRB.CONTINUOUS, lb=0.0, ub=1.0, name="z")
+
 
     a = {}
 
     for i in I:
         for t in T:
-            a[i, t] = gp.quicksum(x[i, s, t] for s in S)
+            a[i, t] = gp.quicksum(x[i, s, t] for s in valid_stages[i])
 
     # Objective Function
 
@@ -61,24 +75,24 @@ def main():
     # Each artist can only perform once
     for i in I:
         model.addConstr(
-            gp.quicksum(x[i, s, t] for s in S for t in T) == y[i],
+            gp.quicksum(x[i, s, t] for s in valid_stages[i] for t in T) == y[i],
             name=f"ArtistAssignment_{i}")
 
-    # Each stage must have one artist per time slot
+    # Each stage can only have one artist per time slot
     for s in S:
         for t in T:
             model.addConstr(
-            gp.quicksum(x[i, s, t] for i in I) == 1,
+            gp.quicksum(x[i, s, t] for i in I if s in valid_stages[i]) <= 1,
             name=f"StageAvailability_{s}_{t}")
 
-    # artists with can play on stage that holds less people that expected attendance
-    for i in I:
-        for s in S:
-            for t in T:
-                model.addConstr(
-                artists[i]["ExpectedAttendance"] * x[i, s, t]
-                <= stage_capacity[s],
-                name=f"StageCapacity_{i}_{s}_{t}")
+    # # artists can play on stage that holds less people that expected attendance
+    # for i in I:
+    #     for s in S:
+    #         for t in T:
+    #             model.addConstr(
+    #             artists[i]["ExpectedAttendance"] * x[i, s, t]
+    #             <= stage_capacity[s],
+    #             name=f"StageCapacity_{i}_{s}_{t}")
 
     # z[i,j,t] = 1 when both artists perform at time t
     for(i, j) in pairs:
@@ -90,14 +104,13 @@ def main():
     # every time slot must have an artist performing
     for t in T:
         model.addConstr(
-            gp.quicksum(x[i, s, t] for i in I for s in S) >= 1,
+            gp.quicksum(x[i, s, t] for i in I for s in valid_stages[i]) >= 1,
             name=f"EverySlot_{t}"
     )
 
-    costs = sorted(artists[i]["BookingCost"] for i in I)
-
+    model.Params.OutputFlag = 1
+    model.Params.TimeLimit = 300
     model.optimize()
-    model.Params.OutputFlag = 0
 
     if model.SolCount == 0:
         print("No feasible solution found.")

@@ -20,7 +20,7 @@ The model assumes that all artists are available during every time slot. Each ar
 - $s \in S$: Stages
 - $t \in T$: Performance time slots
 
-There are 50 potential artists, 3 stages, and 12 total time slots, 4 times slots a day. 
+There are over 50 potential artists, 3 stages, and 36 total time slots, 12 times slots a day. 
 
 ### Parameters
 
@@ -51,13 +51,14 @@ This will give a popularity score between 0 and 100, higher values represent mor
 
 ### Booking Cost
 
-Booking costs are estimated using artist popularity, with some random variation to represent differences in actual booking prices to make the simulated data more realistic.
+Booking costs used are set values based off of the artist popularity score.
 
-$$
-C_i = 0.75 + 0.07P_i + \epsilon_i
-$$
-
-where $\epsilon_i$ is a randomly generated value between -0.5 and 0.5. Booking costs measured in millions of dollars.
+| Pop. Score | Cost |
+|---|---:|
+| < 25 | $500,000 |
+| < 50 | $1,000,000 |
+| < 75 | $2,000,000 |
+| < 100 | $4,000,000 |
 
 ### Expected Attendance
 
@@ -77,7 +78,7 @@ Maximum audience capacity for each stage:
 |---|---:|
 | Main Stage | 20,000 |
 | Second Stage | 15,000 |
-| Third Stage | 7,500 |
+| Third Stage | 10,000 |
 
 ### Audience Overlap
 

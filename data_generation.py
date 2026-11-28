@@ -11,6 +11,7 @@ def generate_data():
     with open("data/genre_overlap.csv", newline="", encoding="utf-8-sig") as file:
             genre_rows = list(csv.DictReader(file))
 
+    # gets the highest and lowest monthly listener counts
     listeners = [int(row["MonthlyListeners"].strip()) for row in artists]
     min_listeners = min(listeners)
     max_listeners = max(listeners)
@@ -37,7 +38,18 @@ def generate_data():
         )
         artists[i]["MonthlyListeners"] = L
         artists[i]["Popularity"] = popularity
-        artists[i]["BookingCost"] = (0.225 + 0.021 * popularity + random.uniform(-0.15, 0.15))
+
+        # Booking costs are simulated based on artist popularity score
+        if popularity < 25:
+            booking_cost = 0.5
+        elif popularity < 50:
+            booking_cost = 1.0
+        elif popularity < 75:
+            booking_cost = 2.0
+        else:
+            booking_cost = 4.0
+
+        artists[i]["BookingCost"] = booking_cost
         artists[i]["ExpectedAttendance"] = 2000 + 180 * popularity
 
     # audience overlap for every pair of artists
