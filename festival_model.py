@@ -4,7 +4,8 @@ from gurobipy import GRB
 from data_generation import generate_data
 
 BUDGET = 50.0 #Budget in millions of dollars
-LAMBDA = 25.0 #Weight for audience overlap penalties
+LAMBDA = 20.0 #Weight for audience overlap penalties
+OVERLAP = 0.60 #maximum genre overlap without penalties
 
 def read_csv(filename):
     with open(filename, "r", newline="", encoding="utf-8-sig") as file:
@@ -34,37 +35,42 @@ def main():
         for i in I
     }
 
+    for i in I:
+        if len(valid_stages[i]) == 0:
+            print(artists[i]["Artist"], "cannot fit on any stage.")
+
     assignments = [(i,s,t) for i in I for s in valid_stages[i] for t in T]
 
-    pairs = [
-        (i, j) for (i, j) in overlap
-        if overlap[i, j] >= 0.60
-    ]
+    pairs = []
+
+    for i in I:
+        for j in I:
+            if i < j:
+                if overlap[i, j] >= OVERLAP:
+                    pairs.append((i, j))
 
     model = gp.Model("Music_Festival")
 
     
     x = model.addVars(assignments, vtype=GRB.BINARY, name="x")
     y = model.addVars(I, vtype=GRB.BINARY, name="y")
-    # z = model.addVars(pairs, T, vtype=GRB.BINARY, name="z")
     z = model.addVars(pairs, T, vtype=GRB.CONTINUOUS, lb=0.0, ub=1.0, name="z")
 
 
-    a = {}
-
-    for i in I:
-        for t in T:
-            a[i, t] = gp.quicksum(x[i, s, t] for s in valid_stages[i])
-
     # Objective Function
 
-    popularity = gp.quicksum(artists[i]["Popularity"] * x[i,s,t]
-                             for (i,s,t) in assignments)
-    conflicts = gp.quicksum(overlap[i,j] *z[i,j,t]
-                            for (i,j) in pairs
-                            for t in T)
+    total_popularity = gp.quicksum(
+        artists[i]["Popularity"] * y[i]
+        for i in I
+    )
 
-    model.setObjective(popularity - LAMBDA*conflicts, GRB.MAXIMIZE)
+    total_overlap = gp.quicksum(
+        overlap[i, j] * z[i, j, t]
+        for i, j in pairs
+        for t in T
+    )
+
+    model.setObjective(total_popularity - LAMBDA * total_overlap,GRB.MAXIMIZE)
 
     # Constraints
 
@@ -94,22 +100,31 @@ def main():
     #             <= stage_capacity[s],
     #             name=f"StageCapacity_{i}_{s}_{t}")
 
-    # z[i,j,t] = 1 when both artists perform at time t
-    for(i, j) in pairs:
+    for i, j in pairs:
         for t in T:
-            model.addConstr(z[i,j,t] >= a[i,t] + a[j,t] - 1)
-            model.addConstr(z[i,j,t] <= a[i,t])
-            model.addConstr(z[i,j,t] <= a[j,t])
 
-    # every time slot must have an artist performing
+            qi = gp.quicksum(x[i, s, t] for s in valid_stages[i])
+            qj = gp.quicksum(x[j, s, t] for s in valid_stages[j])
+
+            model.addConstr(z[i, j, t] >= qi + qj - 1)
+            model.addConstr(z[i, j, t] <= qi)
+            model.addConstr(z[i, j, t] <= qj)
+
+    # Require at least one artist in every time slot
     for t in T:
         model.addConstr(
-            gp.quicksum(x[i, s, t] for i in I for s in valid_stages[i]) >= 1,
-            name=f"EverySlot_{t}"
+            gp.quicksum(
+                x[i, s, t]
+                for i in I
+                for s in valid_stages[i]
+            ) >= 1,
+        name=f"EverySlot_{t}"
     )
 
+
     model.Params.OutputFlag = 1
-    model.Params.TimeLimit = 300
+    model.Params.TimeLimit = 100
+    model.Params.MIPGap = 0.03
     model.optimize()
 
     if model.SolCount == 0:
@@ -133,6 +148,7 @@ def main():
     print("Total booking cost: $", round(total_cost, 2), "million")
     print("Budget: $", BUDGET, "million")
     print("Weighted audience overlap:", round(total_conflicts, 2))
+    print("Overlap penalty:", round(LAMBDA * total_conflicts, 2))
 
     # print schedule
     print("\nFESTIVAL SCHEDULE")
@@ -144,7 +160,7 @@ def main():
 
         for s in S:
             for i in I:
-                if x[i, s, t].X > 0.5:
+                if (i, s, t) in x and x[i, s, t].X > 0.5:
                     print("  " + stages[s]["Stage"] + ": " + artists[i]["Artist"])
 
 main()
