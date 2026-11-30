@@ -34,6 +34,7 @@ There are over 50 potential artists, 3 stages, and 36 total time slots, 12 times
 | $B$ | Total festival artist booking budget |
 | $O_{ij}$ | Estimated audience overlap between artists $i$ and $j$, ranging from 0 to 1 |
 | $\lambda$ | Weight assigned to scheduling conflict penalties |
+| $U$ | Set of unique artist pairs with audience overlap greater than or equal to 0.60 | 
 
 ### Popularity Score
 
@@ -55,10 +56,10 @@ Booking costs used are set values based off of the artist popularity score.
 
 | Pop. Score | Cost |
 |---|---:|
-| < 25 | $500,000 |
-| < 50 | $1,000,000 |
-| < 75 | $2,000,000 |
-| < 100 | $4,000,000 |
+| $P_i\le$ 25 | $500,000 |
+| $25 < P_i \le 50$ | $1,000,000 |
+| $50 < P_i \le 75$ | $2,000,000 |
+| $P_i \le 100$ | $4,000,000 |
 
 ### Expected Attendance
 
@@ -107,7 +108,7 @@ $$
 The objective is to maximize total artist popularity while minimizing scheduling conflicts between artists with overlapping audiences.
 
 $$
-\max Z = \sum_{i \in I}\sum_{s \in S}\sum_{t \in T} P_i x_{ist} - \lambda \sum_{(i,j)\in P}\sum_{t \in T} O_{ij}z_{ijt}
+\max Z = \sum_{i \in I} P_i y_{i} - \lambda \sum_{(i,j)\in Q}\sum_{t \in T} O_{ij}z_{ijt}
 $$
 
 The first term maximizes the total popularity of the selected artists. Artists with higher popularity scores contribute more to the objective.
@@ -149,9 +150,11 @@ $$
 An artist can only be assigned to a stage if their expected attendance does not exceed that stage's capacity.
 
 $$
-A_i x_{ist} \leq K_s
-\qquad \forall i \in I,\ s \in S,\ t \in T
+A_i \leq K_s
+\qquad \forall i\in I,\ s\in S_i
 $$
+
+Instead of checking this constraint after creating all of the artist-stage combinations $x_{ist}$, this is checked before, and the model only creates $x_{ist}$ variables for artists-stage combinations where the expected attendance does not exceed the stage capacity. We chose to check this before creating the variables in an effort to make the model more efficient.  
 
 ### Audience Overlap Constraints
 
@@ -166,21 +169,32 @@ $$
 These constraints connect the conflict variable $z_{ijt}$ to the artists' schedules:
 
 $$
-z_{ijt} \geq a_{it} + a_{jt} - 1
-\qquad \forall (i,j)\in P,\ t \in T
+z_{ijt}\geq a_{it}+a_{jt}-1
+\qquad \forall (i,j)\in U,\ t\in T
 $$
 
 $$
 z_{ijt} \leq a_{it}
-\qquad \forall (i,j)\in P,\ t \in T
+\qquad \forall (i,j)\in U,\ t \in T
 $$
 
 $$
 z_{ijt} \leq a_{jt}
-\qquad \forall (i,j)\in P,\ t \in T
+\qquad \forall (i,j)\in U,\ t \in T
 $$
 
-$P$ is the set of all unique pairs of artists. These constraints ensure that $z_{ijt}=1$ when both artists perform during the same time slot and $z_{ijt}=0$ otherwise. The audience overlap parameter $O_{ij}$ is then used in the objective function to determine the penalty associated with scheduling those artists simultaneously.
+$U$ is the set of all unique pairs of artists. These constraints ensure that $z_{ijt}=1$ when both artists perform during the same time slot and $z_{ijt}=0$ otherwise. The audience overlap parameter $O_{ij}$ is then used in the objective function to determine the penalty associated with scheduling those artists simultaneously.
+
+### Time Slot Constraint
+
+At least one artist must perform during every time slot across the three days.
+
+$$
+\sum_{i\in I}\sum_{s\in S_i}x_{ist}\geq 1
+\qquad \forall t\in T
+$$
+
+This means that the festival has at least one performance happening during every time slot, it doesn't mean that all three stages need to be occupied.
 
 ### Binary Constraints
 

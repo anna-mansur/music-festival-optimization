@@ -13,20 +13,25 @@ def read_csv(filename):
 
 def main():
 
+    # generates data and reads csv files
+    # artists is a list containing artist information along with popularity score, booking cost, and expected attendance
+    # overlap is a dictionary of the audience overlap scores of every artist pair
     artists, overlap = generate_data()
     stages = read_csv("data/stages.csv")
-
     times = read_csv("data/time_slots.csv")
 
+    # defines the indices for the different sets used throughout
     I = range(len(artists))
     S = range(len(stages))
-    T = [int(row["Time"]) for row in times]
+    T = range(len(times))
 
+    # creates a dictionary of the capacity for each stage
     stage_capacity = {
         s: float(stages[s]["Capacity"])
         for s in S
     }
 
+    # determines which stages each artist can perform on based on expected attendance
     valid_stages = {
         i: [
             s for s in S
@@ -35,12 +40,15 @@ def main():
         for i in I
     }
 
+    # check to see if any artists have an expected attendance too large for any stage
     for i in I:
         if len(valid_stages[i]) == 0:
             print(artists[i]["Artist"], "cannot fit on any stage.")
 
+    # creates a list of every artist, time, and stage combination that is valid
     assignments = [(i,s,t) for i in I for s in valid_stages[i] for t in T]
 
+    # identifies which pairs of artists have an audience overlap value that is significant
     pairs = []
 
     for i in I:
@@ -49,21 +57,23 @@ def main():
                 if overlap[i, j] >= OVERLAP:
                     pairs.append((i, j))
 
+
     model = gp.Model("Music_Festival")
 
-    
     x = model.addVars(assignments, vtype=GRB.BINARY, name="x")
     y = model.addVars(I, vtype=GRB.BINARY, name="y")
-    z = model.addVars(pairs, T, vtype=GRB.CONTINUOUS, lb=0.0, ub=1.0, name="z")
+    z = model.addVars(pairs, T, vtype=GRB.BINARY, name="z")
 
 
     # Objective Function
 
+    # sum of popularity scores of selected artists
     total_popularity = gp.quicksum(
         artists[i]["Popularity"] * y[i]
         for i in I
     )
 
+    # audience overlap penalty across the entire festival
     total_overlap = gp.quicksum(
         overlap[i, j] * z[i, j, t]
         for i, j in pairs
@@ -75,64 +85,55 @@ def main():
     # Constraints
 
     # Sum of artist booking costs cannot exceed budget
-    model.addConstr(gp.quicksum(artists[i]["BookingCost"] * y[i] for i in I) <= BUDGET,
-                    name="Budget")
+    model.addConstr(gp.quicksum(artists[i]["BookingCost"] * y[i] for i in I) <= BUDGET)
     
     # Each artist can only perform once
     for i in I:
         model.addConstr(
-            gp.quicksum(x[i, s, t] for s in valid_stages[i] for t in T) == y[i],
-            name=f"ArtistAssignment_{i}")
+            gp.quicksum(x[i, s, t] for s in valid_stages[i] for t in T) == y[i])
 
     # Each stage can only have one artist per time slot
     for s in S:
         for t in T:
             model.addConstr(
-            gp.quicksum(x[i, s, t] for i in I if s in valid_stages[i]) <= 1,
-            name=f"StageAvailability_{s}_{t}")
+                gp.quicksum(x[i, s, t] for i in I if s in valid_stages[i]) <= 1)
 
-    # # artists can play on stage that holds less people that expected attendance
-    # for i in I:
-    #     for s in S:
-    #         for t in T:
-    #             model.addConstr(
-    #             artists[i]["ExpectedAttendance"] * x[i, s, t]
-    #             <= stage_capacity[s],
-    #             name=f"StageCapacity_{i}_{s}_{t}")
-
+    # identifies if two artists performing at the same time
     for i, j in pairs:
         for t in T:
 
-            qi = gp.quicksum(x[i, s, t] for s in valid_stages[i])
-            qj = gp.quicksum(x[j, s, t] for s in valid_stages[j])
+            ai = gp.quicksum(x[i, s, t] for s in valid_stages[i])
+            aj = gp.quicksum(x[j, s, t] for s in valid_stages[j])
 
-            model.addConstr(z[i, j, t] >= qi + qj - 1)
-            model.addConstr(z[i, j, t] <= qi)
-            model.addConstr(z[i, j, t] <= qj)
+            # z_{ijt} only equals 1 if artists perform at the same time
+            model.addConstr(z[i, j, t] >= ai + aj - 1)
+            model.addConstr(z[i, j, t] <= ai)
+            model.addConstr(z[i, j, t] <= aj)
 
-    # Require at least one artist in every time slot
+    # Require every time slot (not stage) to have at least one artist
     for t in T:
         model.addConstr(
             gp.quicksum(
                 x[i, s, t]
                 for i in I
-                for s in valid_stages[i]
+                    for s in valid_stages[i]
             ) >= 1,
-        name=f"EverySlot_{t}"
-    )
-
+        )
 
     model.Params.OutputFlag = 1
-    model.Params.TimeLimit = 100
-    model.Params.MIPGap = 0.03
+    model.Params.TimeLimit = 180
+    model.Params.MIPGap = 0.02
     model.optimize()
 
+    # checks if a solution exists
     if model.SolCount == 0:
         print("No feasible solution found.")
         return
 
+    # identifies the selected artists
     selected = [i for i in I if y[i].X > 0.5]
 
+    # calculates values like total booking cost and total popularity and conflict scores
     total_cost = sum(artists[i]["BookingCost"] for i in selected)
     total_popularity = sum(artists[i]["Popularity"] for i in selected)
     total_conflicts = sum(
@@ -154,7 +155,7 @@ def main():
     print("\nFESTIVAL SCHEDULE")
 
     for t in T:
-        time = times[t - 1]
+        time = times[t]
 
         print("\n" + time["Day"] + " | " + time["Start"] + " - " + time["End"])
 
