@@ -2,6 +2,7 @@ import csv
 import gurobipy as gp
 from gurobipy import GRB
 from data_generation import generate_data
+from model_validation import validate_model
 
 BUDGET = 50.0 #Budget in millions of dollars
 LAMBDA = 20.0 #Weight for audience overlap penalties
@@ -130,6 +131,21 @@ def main():
         print("No feasible solution found.")
         return
 
+    # Solver performance and solution quality
+    print("\nSOLVER PERFORMANCE")
+    print("Solver status:", model.Status)
+    print("Runtime:", round(model.Runtime, 3), "seconds")
+    print("Number of variables:", model.NumVars)
+    print("Number of constraints:", model.NumConstrs)
+    print("Best objective bound:", round(model.ObjBound, 2))
+    print("Optimality gap:", round(model.MIPGap * 100, 4), "%")
+
+    # Independently validates the generated solution
+    validate_model(
+        model, x, y, z, artists, stages, times,
+        overlap, BUDGET, LAMBDA, OVERLAP
+    )
+
     # identifies the selected artists
     selected = [i for i in I if y[i].X > 0.5]
 
@@ -143,7 +159,7 @@ def main():
     )
 
     # print results
-    print("Objective value:", round(model.ObjVal, 2))
+    print("\nObjective value:", round(model.ObjVal, 2))
     print("Artists selected:", len(selected))
     print("Total popularity:", round(total_popularity, 2))
     print("Total booking cost: $", round(total_cost, 2), "million")
